@@ -187,11 +187,12 @@ itself is not automated in `satspath-sdk`.
 
 For the [mainnet preflight](mainnet_preflight.md), an external native wallet can
 call the resolver with a single immutable git dependency pinned to
-`satspath/satspath-sdk` commit `d90888e2b776e6ccd2e2ceffe182e162ca5d1d78`:
+`satspath/satspath-sdk` commit `0906a56940ee81c1b2105b27f16cb808d2158b10`,
+which includes Ark mainnet support.
 
 ```toml
 [dependencies]
-satspath-sdk = { git = "https://github.com/satspath/satspath-sdk.git", rev = "d90888e2b776e6ccd2e2ceffe182e162ca5d1d78" }
+satspath-sdk = { git = "https://github.com/satspath/satspath-sdk.git", rev = "0906a56940ee81c1b2105b27f16cb808d2158b10" }
 ```
 
 When working inside this checkout or testing an uncommitted local copy, use a
@@ -213,10 +214,13 @@ methods and their expirations before presenting a choice.
 
 The host app supplies the wallet integration. It checks the destination,
 network, amount, liquidity and fees, and owns confirmation and signing.
-The existing native preflight may return other payable rails. Mainnet remote
-preview through `POST /v1/quote/remote` remains nonpayable. Mainnet Ark DNSSEC
-handoffs are separate and use `resolve_ark_dns_handoff` on native Rust or
-`prepare_ark_handoff_async` and `adapter.prepare` in the browser with full
+Preflight only checks and prepares details, and it does not approve, sign, or
+send a payment. The existing native preflight may still return other rails
+that a wallet can pay later after its own checks. Mainnet remote preview
+through `POST /v1/quote/remote` does not return a payment instruction. Mainnet
+Ark DNSSEC handoffs are separate and use `resolve_ark_dns_handoff` with a
+request set to `ArkNetwork::Bitcoin` in native Rust, or
+`prepare_ark_handoff_async` and `adapter.prepare` in the browser, with full
 DNSSEC and pinned ASP verification.
 
 ### Lower-level Rust APIs
@@ -500,10 +504,11 @@ export async function prepareLightning(
 
 For native Ark, use `HandoffRequest<ArkNetwork>` with `HandoffRail::Ark` and
 call `satspath_sdk::sdk_handoff::resolve_ark_dns_handoff` with the ASP origin
-and its independent operator pin. The result preserves the exact Ark network
-(`bitcoin` for mainnet and test networks including Mutinynet), and the
-verifier checks the full DNSSEC proof, `ark`/`tark` HRP match, and pinned ASP
-network and VTXO limits.
+and its independent operator pin. Pass `ArkNetwork::Bitcoin` for Bitcoin
+mainnet, or a test network such as Mutinynet. The result keeps that exact Ark
+network, and the verifier checks the full DNSSEC proof, `ark`/`tark` HRP
+match, and pinned ASP network and VTXO limits. This only prepares a handoff
+and does not approve, sign, or send a payment.
 
 For a DNSSEC BOLT12 offer in native Rust, use `HandoffRail::Bolt12` with
 `resolve_bolt12_dns_handoff`. The configured HTTPS gateway returns the invoice.
