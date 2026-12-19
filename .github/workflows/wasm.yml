@@ -10,6 +10,32 @@ permissions:
   contents: read
 
 jobs:
+  rust-package:
+    name: Archive Rust SDK and exercise a clean consumer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772 # stable
+        with:
+          toolchain: stable
+      - name: Cache cargo registry
+        uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-
+      - run: bash bin/build-rust-sdk "$RUNNER_TEMP/satspath-rust"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: cargo-sdk-rehearsal
+          path: ${{ runner.temp }}/satspath-rust
+
   wasm:
     name: Build, test, and smoke-check @satspath/wasm
     runs-on: ubuntu-latest
@@ -23,7 +49,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: actions/setup-node@1e60f620b9541d16bece96c5465dc8ee9832be0b # v4.0.3
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Cache cargo registry
         uses: actions/cache@d4323d4df104b026a6aa633fdb11d772146be0bf # v4.2.2
         with:
@@ -36,7 +62,7 @@ jobs:
             ${{ runner.os }}-wasm-
       - run: cargo install wasm-pack --version 0.15.1 --locked
       - run: npm install -g binaryen@130.0.0
-      - run: cargo test -p satspath-wasm
+      - run: cargo test --locked -p satspath-wasm
       - name: WASM receiver vectors including Ark and Silent Payments
         run: wasm-pack test --node crates/satspath-wasm --test integration
       - run: wasm-pack test --node crates/satspath-wasm --lib
@@ -49,16 +75,52 @@ jobs:
       - run: node crates/satspath-wasm/tests/browser-smoke.mjs pkg/release
         env:
           CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
+      - name: Check out pinned satspath core (read-only) for CLI parity
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: satspath/satspath
+          ref: 2141ec422bf96f0c8193c5b209885c6ef015d819
+          path: upstream-satspath
+          persist-credentials: false
+      - run: cargo build --manifest-path upstream-satspath/Cargo.toml -p satspath-cli
       - name: Exercise signed-profile handoffs from the packaged browser build
         env:
           CHROMIUM: ${{ steps.chrome.outputs.chrome-path }}
+          SATSPATH_NATIVE_CLI: ${{ github.workspace }}/upstream-satspath/target/debug/satspath
         run: node crates/satspath-wasm/tests/browser-smoke.mjs pkg/release/signed-profile --signed-profile-handoff
       - run: npm ci --prefix examples/wasm-vite
       - run: npm run build --prefix examples/wasm-vite
-      - name: Exercise the packed WASM SDK from a clean Vite project
+      - name: Pack, smoke-test, and record provenance for @satspath/wasm
         run: |
           wasm="$RUNNER_TEMP/satspath-wasm"
           mkdir -p "$wasm"
+          sha="$(git rev-parse HEAD)"
+          npm pkg set --prefix pkg/release "gitHead=$sha"
           npm pack ./pkg/release --pack-destination "$wasm"
           version="$(node -p "require('./pkg/release/package.json').version")"
           bash bin/test-wasm-package "$wasm/satspath-wasm-$version.tgz"
+          jq -n --arg version "$version" --arg sha "$sha" \
+            '{version: $version, source_sha: $sha, ecosystem: "npm"}' >"$wasm/provenance.json"
+          (cd "$wasm" && sha256sum -- *.tgz > SHA256SUMS)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-sdk-rehearsal
+          path: ${{ runner.temp }}/satspath-wasm
+
+  package-pair:
+    name: Verify Rust SDK and WASM version, SHA and artifact digests
+    needs: [rust-package, wasm]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: cargo-sdk-rehearsal
+          path: cargo-sdk
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-sdk-rehearsal
+          path: wasm-sdk
+      - run: bash bin/verify-sdk-pair cargo-sdk wasm-sdk "$GITHUB_SHA"

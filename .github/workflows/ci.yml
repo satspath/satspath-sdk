@@ -22,9 +22,18 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: sdk/satspath-p2p/package-lock.json
+      - name: Check out pinned satspath core (read-only) for API doc checks
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: satspath/satspath
+          ref: 2141ec422bf96f0c8193c5b209885c6ef015d819
+          path: upstream-satspath
+          persist-credentials: false
       - run: npm ci --prefix sdk/satspath-p2p
       - run: npm test --prefix sdk/satspath-p2p
       - run: node --test docs/tests/*.test.mjs
+        env:
+          SATSPATH_CORE_DIR: ${{ github.workspace }}/upstream-satspath
       - run: node --test sdk/wallet-adapter/*.test.mjs
       - run: node --test sdk/alias-claim/*.test.js
       - run: node --test sdk/alias-claim/sqlite.test.mjs
@@ -54,12 +63,12 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check workspace
-        run: cargo check --workspace
+        run: cargo check --locked --workspace
       - name: Check WASM crate without std unification
-        run: cargo check -p satspath-wasm --features signed-profile-handoff
+        run: cargo check --locked -p satspath-wasm --features signed-profile-handoff
       - name: Run Rust SDK and WASM host tests
         run: |
-          cargo test -p satspath-sdk
-          cargo test -p satspath-wasm
+          cargo test --locked -p satspath-sdk
+          cargo test --locked -p satspath-wasm
       - name: Clippy — deny warnings
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings

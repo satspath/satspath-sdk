@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+destination=${1:?usage: bash bin/build-rust-sdk OUTPUT_DIR}
+mkdir -p "$destination"
+destination=$(realpath "$destination")
+if find "$destination" -mindepth 1 -print -quit | grep -q .; then
+  echo "Output directory must be empty: $destination" >&2
+  exit 1
+fi
+
+repo_root=$(git rev-parse --show-toplevel)
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+
+version=$(cargo metadata --locked --no-deps --format-version 1 |
+  jq -er '.packages[] | select(.name == "satspath-sdk") | .version')
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+sha=$(git rev-parse HEAD)
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+
+# Archive the committed standalone workspace sources instead of running `cargo package`,
+# because core crates are pinned as git dependencies rather than crates.io packages.
+archive="$destination/satspath-sdk-$version.tar.gz"
+git -C "$repo_root" archive --format=tar.gz --prefix="satspath-sdk-$version/" \
+  -o "$archive" "$sha" -- \
+  Cargo.toml Cargo.lock LICENSE README.md crates/satspath-sdk crates/satspath-wasm docs/SDK_QUICKSTART.md
+
+tar -xzf "$archive" -C "$scratch"
+extracted="$scratch/satspath-sdk-$version"
+
+archived_version=$(cargo metadata --locked --no-deps --format-version 1 \
+  --manifest-path "$extracted/Cargo.toml" |
+  jq -er '.packages[] | select(.name == "satspath-sdk") | .version')
+test "$archived_version" = "$version"
+
+# Exercise a clean native Rust consumer against the extracted standalone SDK path dependency.
+mkdir -p "$scratch/consumer/src"
+cp "$extracted/crates/satspath-sdk/examples/validate_handoff.rs" "$scratch/consumer/src/main.rs"
+cp "$extracted/Cargo.lock" "$scratch/consumer/Cargo.lock"
+manifest="$scratch/consumer/Cargo.toml"
+cat >"$manifest" <<EOF
+[package]
+name = "satspath-sdk-consumer"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+satspath-sdk = { path = "$extracted/crates/satspath-sdk" }
+EOF
+
+cargo run --quiet --manifest-path "$manifest" --target-dir "$scratch/target"
+cp "$extracted/Cargo.lock" "$destination/Cargo.lock"
+jq -n --arg version "$version" --arg sha "$sha" \
+  '{version: $version, source_sha: $sha, ecosystem: "cargo"}' >"$destination/provenance.json"
+(cd "$destination" && sha256sum -- "satspath-sdk-$version.tar.gz" Cargo.lock > SHA256SUMS)

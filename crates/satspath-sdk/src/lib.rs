@@ -50,3 +50,7 @@ pub mod sdk_handoff {
             .map_err(|error| HandoffError::Rejected(SatsPathError::Bip353(error.to_string())))
     }
 }
+
+#[cfg(doctest)]
+#[doc = include_str!("../../../docs/SDK_QUICKSTART.md")]
+pub struct QuickstartDocTests;

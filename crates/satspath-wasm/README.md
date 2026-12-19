@@ -41,7 +41,14 @@ The separate `prepare` method can resolve a handoff but cannot sign or send fund
 
 ## Build and release
 
-1. Use Node.js 22+ (with `wasm32-unknown-unknown`), `wasm-pack`, and Binaryen (`wasm-opt`).
+1. Use Rust with the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`),
+   Node.js `>=22.13` (covers both the Vite example, whose Vite 7 package declares
+   `^20.19.0 || >=22.12.0`, and the repo's `node:sqlite` tests), `wasm-pack`, and
+   Binaryen (`wasm-opt`). The verified build toolchain is Rust `1.100.1` (with
+   `wasm32-unknown-unknown`), Node.js `24.22.1`, `wasm-pack` `0.15.1`, and Binaryen
+   `130` (CI tracks Rust `stable` and Node.js `22`, pinning `wasm-pack` `0.15.1`
+   and `binaryen@130.0.0`; other Node.js `22.13+` and Rust patch releases are not
+   individually pinned or verified here).
 2. Run `node crates/satspath-wasm/scripts/build-package.mjs pkg/release` (uses `--locked`
    against the committed `Cargo.lock` when present; run `cargo generate-lockfile` first if
    regenerating dependencies).

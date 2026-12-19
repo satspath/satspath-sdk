@@ -9,7 +9,14 @@ per-wallet integration guides tracked in [#196](https://github.com/satspath/sats
 
 ### Browser WASM — preview
 
-From the repository root, install `wasm-pack` and the Rust wasm32 target, then:
+From the repository root, install Rust with the `wasm32-unknown-unknown` target,
+Node.js `>=22.13` (for the Vite example and the repo's `node:sqlite` tests;
+Vite 7 declares `^20.19.0 || >=22.12.0`), `wasm-pack`, and Binaryen (`wasm-opt`).
+The verified build toolchain is Rust `1.100.1` (with `wasm32-unknown-unknown`),
+Node.js `24.22.1`, `wasm-pack` `0.15.1`, and Binaryen `130` (CI tracks Rust
+`stable` and Node.js `22`, pinning `wasm-pack` `0.15.1` and `binaryen@130.0.0`;
+other Node.js `22.13+` and Rust patch releases are not individually pinned or
+verified here). Then:
 
 ```bash
 rustup target add wasm32-unknown-unknown
@@ -165,16 +172,28 @@ and the [packaged adapter test](../crates/satspath-wasm/tests/wallet-adapter.mjs
 
 ### Verify the npm release after publication
 
-Once npm serves the package, verify npm registry signatures, SLSA provenance,
-and tarball integrity using `bin/verify-published-wasm VERSION SOURCE_SHA` from
-the upstream [`satspath/satspath`](https://github.com/satspath/satspath)
-repository with Node 24. Publishing and release verification are not automated
-in `satspath-sdk`.
+Once npm serves the package, dispatch **Verify published npm WASM SDK** in
+this repository with the exact release version and full release commit SHA, or
+run `bin/verify-published-wasm VERSION SOURCE_SHA` with Node 24. The check
+verifies npm registry signatures, SLSA provenance bound to
+`https://github.com/satspath/satspath-sdk`, and tarball integrity, then
+type-checks and builds both entry points in a clean Vite project. Publishing
+itself is not automated in `satspath-sdk`.
 
 ### Native Rust
 
-For the [mainnet preflight](mainnet_preflight.md), use the SDK from this
-checkout. A native wallet can call the resolver with a single dependency.
+For the [mainnet preflight](mainnet_preflight.md), an external native wallet can
+call the resolver with a single immutable git dependency pinned to
+`satspath/satspath-sdk` commit `d90888e2b776e6ccd2e2ceffe182e162ca5d1d78`:
+
+```toml
+[dependencies]
+satspath-sdk = { git = "https://github.com/satspath/satspath-sdk.git", rev = "d90888e2b776e6ccd2e2ceffe182e162ca5d1d78" }
+```
+
+When working inside this checkout or testing an uncommitted local copy, use a
+path dependency from the repository root instead (adjust the path if your crate
+lives elsewhere):
 
 ```toml
 [dependencies]
@@ -250,7 +269,9 @@ or host-wallet validation. A quote flag is not proof of alias control. Current
 WASM payable payload construction supports on-chain only; other rails are gated.
 
 ```typescript
-import { quote } from "/satspath-wasm/satspath_wasm.js";
+import init, { quote } from "/satspath-wasm/satspath_wasm.js";
+
+await init();
 
 export async function resolveAndQuote(recipientAlias: string, amountSats: number) {
   if (!Number.isSafeInteger(amountSats) || amountSats < 1 || amountSats > 2_100_000_000_000_000) {
@@ -516,10 +537,14 @@ export async function prepareBolt12(
 
 ### Cargo and WASM packaging rehearsal
 
-The [WASM SDK workflow](../.github/workflows/wasm.yml) builds the
-`@satspath/wasm` package, runs the packaged wallet-adapter and quickstart
-type-check tests, executes the Chromium smoke tests, and exercises the packed
-tarball in a clean Vite project via `bin/test-wasm-package`. No automated
+The [WASM SDK workflow](../.github/workflows/wasm.yml) archives the standalone
+Rust SDK and exercises a clean path-dependency consumer via
+`bin/build-rust-sdk`, builds and smoke-tests `@satspath/wasm` (uploading the
+packed tarball with `gitHead`), and runs `bin/verify-sdk-pair` to confirm
+matching version, source commit SHA, and SHA-256 digests across both artifacts.
+Download `cargo-sdk-rehearsal` and `wasm-sdk-rehearsal` from the same run to
+re-verify locally with
+`bin/verify-sdk-pair CARGO_DIR WASM_DIR EXPECTED_CHECKOUT_SHA`. No automated
 publishing or deployment runs from this repository.
 
 ### Estimate a direct Ark transfer

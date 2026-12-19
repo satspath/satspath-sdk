@@ -17,6 +17,9 @@ Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `s
 | [`sdk/alias-claim`](sdk/alias-claim/README.md) | Server-side managed alias claim helpers (`./client`, `./hosted`, `./cloudflare`, `./sqlite`) |
 | [`examples/wasm-vite`](examples/wasm-vite/README.md) | Vite + React example consuming `@satspath/wasm` from `pkg/release` |
 | [`bin/test-wasm-package`](bin/test-wasm-package) | Clean-consumer Vite smoke script for packed `@satspath/wasm` tarballs |
+| [`bin/build-rust-sdk`](bin/build-rust-sdk) | Archives the standalone Rust SDK from `HEAD`, verifies a clean path-dependency consumer, and writes `provenance.json` + `SHA256SUMS` |
+| [`bin/verify-sdk-pair`](bin/verify-sdk-pair) | Verifies matching version, commit SHA, archive metadata, and SHA-256 digests across Rust SDK and `@satspath/wasm` artifacts |
+| [`bin/verify-published-wasm`](bin/verify-published-wasm) | Manual post-publication verifier for `@satspath/wasm` npm signatures and SLSA provenance bound to `satspath/satspath-sdk` |
 | [`docs/`](docs/SDK_QUICKSTART.md) | SDK quickstart and supporting protocol/handoff guides, plus [`docs/tests/sdk-quickstart.test.mjs`](docs/tests/sdk-quickstart.test.mjs) |
 
 Golden test vectors used by `satspath-wasm` tests live in [`crates/satspath-wasm/tests/fixtures`](crates/satspath-wasm/tests/fixtures/README.md).
@@ -38,7 +41,7 @@ cargo run -p satspath-sdk --example validate_handoff
 
 ### Browser WASM (`@satspath/wasm`)
 
-Requires Node.js 22+, Rust with `wasm32-unknown-unknown`, `wasm-pack`, and Binaryen (`wasm-opt`).
+Requires Node.js 24 (matching WASM CI/release builds; Node.js 22.13+ for JS SDK suites including `node:sqlite`), Rust with `wasm32-unknown-unknown`, `wasm-pack`, and Binaryen (`wasm-opt`).
 `build-package.mjs` runs `wasm-pack` with `--locked` (ensure `Cargo.lock` exists first via `cargo generate-lockfile` if not yet committed):
 
 ```bash
@@ -68,10 +71,10 @@ npm ci --prefix sdk/satspath-p2p
 # Rust crates
 cargo check --workspace
 cargo check -p satspath-wasm --features signed-profile-handoff
-cargo test -p satspath-sdk
+cargo test -p satspath-sdk          # includes Rust doctests from docs/SDK_QUICKSTART.md
 cargo test -p satspath-wasm
 
-# JavaScript & documentation tests (Node 22+)
+# JavaScript & documentation tests (Node 22.13+)
 npm test --prefix sdk/satspath-p2p
 node --test sdk/wallet-adapter/*.test.mjs
 node --test sdk/alias-claim/*.test.js
@@ -105,8 +108,9 @@ bash bin/test-wasm-package satspath-wasm-0.1.0.tgz
 
 GitHub Actions workflows run on push and pull request with least-privilege permissions (`contents: read`, no automated publishing or deployment):
 
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Rust formatting/check/test/clippy and Node.js 22 test suites
-- [`.github/workflows/wasm.yml`](.github/workflows/wasm.yml) — WASM unit/integration tests, `@satspath/wasm` packaging, wallet-adapter & quickstart type-check, Chromium smoke tests, and clean Vite consumer build
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Rust `--locked` formatting/check/test/clippy (incl. `docs/SDK_QUICKSTART.md` doctests) and Node.js 22 test suites (with `SATSPATH_CORE_DIR` from a read-only checkout of `satspath/satspath` at the pinned commit)
+- [`.github/workflows/wasm.yml`](.github/workflows/wasm.yml) — Clean native Rust SDK consumer (`cargo-sdk-rehearsal`), Node.js 24 WASM unit/integration tests, `@satspath/wasm` packaging with `gitHead` (`wasm-sdk-rehearsal`), wallet-adapter & quickstart type-check, Chromium smoke tests (incl. `satspath-cli` parity from a read-only checkout of `satspath/satspath` at the pinned commit), clean Vite consumer build, and cross-artifact verification (`bin/verify-sdk-pair`)
+- [`.github/workflows/verify-published-wasm.yml`](.github/workflows/verify-published-wasm.yml) — Manual (`workflow_dispatch`, Node 24) post-publication npm signature and SLSA provenance check bound to `satspath/satspath-sdk`
 
 ## License
 

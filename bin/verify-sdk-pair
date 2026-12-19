@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cargo_dir=${1:?usage: bash bin/verify-sdk-pair CARGO_DIR WASM_DIR EXPECTED_SOURCE_SHA}
+wasm_dir=${2:?usage: bash bin/verify-sdk-pair CARGO_DIR WASM_DIR EXPECTED_SOURCE_SHA}
+sha=${3:?usage: bash bin/verify-sdk-pair CARGO_DIR WASM_DIR EXPECTED_SOURCE_SHA}
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+
+version=$(jq -er '.version' "$cargo_dir/provenance.json")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+for ecosystem in cargo npm; do
+  dir=$cargo_dir
+  [[ "$ecosystem" = cargo ]] || dir=$wasm_dir
+  jq -e --arg version "$version" --arg sha "$sha" --arg ecosystem "$ecosystem" \
+    '.version == $version and .source_sha == $sha and .ecosystem == $ecosystem' \
+    "$dir/provenance.json" >/dev/null
+done
+
+(
+  cd "$cargo_dir"
+  sha256sum --check --strict SHA256SUMS
+  sha256sum -- *.tar.gz Cargo.lock | diff - SHA256SUMS
+  archive="satspath-sdk-$version.tar.gz"
+  test -f "$archive"
+  tar_file=$(mktemp)
+  trap 'rm -f -- "$tar_file"' EXIT
+  gzip -dc "$archive" > "$tar_file"
+  tar_sha=$(git get-tar-commit-id < "$tar_file")
+  test "$tar_sha" = "$sha"
+  tar -xOf "$tar_file" "satspath-sdk-$version/Cargo.lock" | cmp -s - Cargo.lock
+  tar -tf "$tar_file" "satspath-sdk-$version/crates/satspath-sdk/Cargo.toml" >/dev/null
+)
+
+(
+  cd "$wasm_dir"
+  sha256sum --check --strict SHA256SUMS
+  sha256sum -- *.tgz | diff - SHA256SUMS
+  tar -xOzf "satspath-wasm-$version.tgz" package/package.json |
+    jq -e --arg version "$version" --arg sha "$sha" '
+      .name == "@satspath/wasm"
+      and .version == $version
+      and .gitHead == $sha
+      and (.exports["./wallet"] != null)
+      and (.exports["./signed-profile"] != null)
+    ' >/dev/null
+)
+
+printf 'Verified Rust SDK and WASM %s from %s\n' "$version" "$sha"
