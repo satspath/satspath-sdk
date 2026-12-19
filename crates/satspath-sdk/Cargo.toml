@@ -1,0 +1,15 @@
+[package]
+name = "satspath-sdk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Native Rust SDK for validating SatsPath payment handoffs"
+readme = "README.md"
+
+[dependencies]
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819", version = "=0.1.0" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819", version = "=0.1.0" }
+
+[dev-dependencies]
+tokio = { workspace = true }

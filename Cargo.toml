@@ -1,0 +1,24 @@
+[workspace]
+members = [
+    "crates/satspath-sdk",
+    "crates/satspath-wasm",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["SatsPath Contributors"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/satspath/satspath-sdk"
+description = "Native Rust, WebAssembly, and Node.js SDKs for SatsPath."
+
+[workspace.dependencies]
+bitcoin = { version = "0.32", features = ["serde"] }
+tokio = { version = "1", features = ["full"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"

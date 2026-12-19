@@ -1,0 +1,11 @@
+target/
+.env
+*.key
+keys.json
+node_modules/
+
+# Generated WASM SDK packages and example build artifacts
+/pkg/
+/crates/satspath-wasm/pkg/
+/examples/wasm-vite/dist/
+/sdk/satspath-p2p/pkg/
