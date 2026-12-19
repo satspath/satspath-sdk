@@ -1817,6 +1817,7 @@ dependencies = [
 name = "satspath-wasm"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "bech32 0.9.1",
  "bitcoin",
  "console_error_panic_hook",

@@ -9,7 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["bip353", "ark", "bolt12"]
-bip353 = ["dep:dnssec-prover"]
+bip353 = ["dep:dnssec-prover", "dep:base64"]
 signed-profile-handoff = ["bip353"]
 ark = []
 bolt12 = []
@@ -22,12 +22,14 @@ satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71ed
 satspath-handoff = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
 dnssec-prover = { version = "0.6.10", optional = true }
 # WASM bindings
+base64 = { version = "0.22", optional = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
     "Request", "Response", "Window", "RequestInit", "RequestMode",
     "AbortSignal", "Headers", "ReadableStream", "ReadableStreamDefaultReader",
-    "ReadableStreamReadResult", "RequestCredentials", "RequestRedirect"
+    "ReadableStreamReadResult", "RequestCredentials", "RequestRedirect",
+    "RequestCache", "ReferrerPolicy"
 ] }
 console_error_panic_hook = { version = "0.1", optional = true }
 wee_alloc = { version = "0.4", optional = true }
