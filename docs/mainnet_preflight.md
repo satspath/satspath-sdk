@@ -207,6 +207,8 @@ Stop on `no_route`, stale evidence, a changed invoice or any mismatch. Repeat
 preparation and quoting together when evidence expires. Success establishes
 that public instructions could be prepared. Liquidity, wallet compatibility,
 actual fees and receipt by the payee still require separate evidence. The
-dashboard's direct Ark flow, standalone `dns ark-handoff` and browser DNS Ark
-handoffs retain their test-network restriction. This check covers neither
-swaps nor BOLT12.
+dashboard's direct Ark flow and nonpayable mainnet preview/remote-quote
+endpoints remain unchanged; browser/adapter explicit verified Ark DNSSEC
+handoffs support Bitcoin mainnet (`network: "mainnet"` in the adapter mapped
+to `"bitcoin"` in WASM) alongside test networks with full DNSSEC and pinned
+ASP verification. This check covers neither swaps nor BOLT12.

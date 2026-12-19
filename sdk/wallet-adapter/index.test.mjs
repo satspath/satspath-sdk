@@ -248,7 +248,7 @@ test("prepare LN requires explicit invoice opt, both pins, and >=60s expiry", as
   assert.equal(calls.freed, 3);
 });
 
-test("prepare Ark origin/mainnet rules and mismatched returned fields", async () => {
+test("prepare Ark origin, network rules, and mismatched returned fields", async () => {
   let override = {};
   const { sdk } = makeSdk({
     onPrepare: () => ({
@@ -261,13 +261,13 @@ test("prepare Ark origin/mainnet rules and mismatched returned fields", async ()
   assert.equal((await adapter.prepare(base)).rail, "ark");
 
   for (const bad of [
-    { ...base, network: "mainnet" }, { ...base, aspOrigin: "http://asp.example.com" },
+    { ...base, network: "bitcoin" }, { ...base, aspOrigin: "http://asp.example.com" },
     { ...base, aspOrigin: "https://asp.example.com/path" }, { ...base, aspOrigin: "https://u:p@asp.example.com" },
   ]) {
     await assert.rejects(() => adapter.prepare(bad), noLeak);
   }
   for (const badRet of [
-    { alias: "bob@example.com" }, { amount_sats: 999 }, { rail: "onchain" }, { network: "testnet" },
+    { alias: "bob@example.com" }, { amount_sats: 999 }, { rail: "onchain" }, { network: "testnet" }, { network: "bitcoin" },
     { proof: { source: "signed_profile", expires_at: now() + 60 } },
     { proof: { source: "dnssec", dns_name: ALICE_DNS, expires_at: now() } },
     { proof: { source: "dnssec", expires_at: now() + 60 } },
@@ -276,6 +276,73 @@ test("prepare Ark origin/mainnet rules and mismatched returned fields", async ()
     override = badRet;
     await assert.rejects(() => adapter.prepare(base), noLeak);
   }
+});
+
+test("prepare Ark maps mainnet to bitcoin, preserves testnets including mutinynet, and rejects mismatches", async () => {
+  const ARK_MAINNET_ADDR = "ark1qqcpq7yq3e8hhsx6ml3fud93m7827qggaurtzu3zwsr4a0qs0gf853a2905g6r4ca0xluklz2tc9mj6fx83jt0q9ym6ggt2excluwj3pjf7v5r";
+  const ARK_MAINNET_OP = "03301078808e4f7bc0dadfe29e34b1df8eaf0108ef06b1722274075ebc107a127a";
+  let override = {};
+  let throwErr = null;
+  const { sdk, calls } = makeSdk({
+    onPrepare: (kind, body) => {
+      if (throwErr) throw throwErr;
+      assert.equal(kind, "ark");
+      return {
+        alias: "alice@example.com",
+        amount_sats: body.amount_sats,
+        network: body.network,
+        rail: "ark",
+        payment_uri: `bitcoin:?ark=${ARK_MAINNET_ADDR}&amount=0.00021000`,
+        proof: { source: "dnssec", dns_name: ALICE_DNS, expires_at: now() + 60 },
+        ...override,
+      };
+    },
+  });
+  const adapter = createWalletAdapter(sdk);
+  const mainnetReq = {
+    rail: "ark",
+    alias: "alice@example.com",
+    amountSats: 21_000,
+    network: "mainnet",
+    operatorPin: ARK_MAINNET_OP,
+    aspOrigin: "https://asp.example.com",
+  };
+
+  const mainnetRes = await adapter.prepare(mainnetReq);
+  assert.equal(mainnetRes.network, "bitcoin");
+  assert.equal(mainnetRes.rail, "ark");
+  assert.equal(calls.prepare[0][1].network, "bitcoin");
+  assert.equal(calls.prepare[0][2], "https://asp.example.com");
+  assert.equal(calls.prepare[0][3], ARK_MAINNET_OP);
+  assert.equal(calls.freed, 1);
+
+  for (const badNet of ["mainnet", "mutinynet", "signet", "testnet", "regtest"]) {
+    override = { network: badNet };
+    await assert.rejects(() => adapter.prepare(mainnetReq), noLeak);
+  }
+  override = {};
+
+  for (const badInput of [
+    { ...mainnetReq, network: "bitcoin" },
+    { ...mainnetReq, aspOrigin: "http://asp.example.com" },
+    { ...mainnetReq, aspOrigin: "https://asp.example.com/v1" },
+    { ...mainnetReq, operatorPin: OP_XONLY },
+  ]) {
+    await assert.rejects(() => adapter.prepare(badInput), noLeak);
+  }
+
+  for (const testnet of ["testnet", "signet", "regtest", "mutinynet"]) {
+    const res = await adapter.prepare({ ...mainnetReq, network: testnet });
+    assert.equal(res.network, testnet);
+    assert.equal(calls.prepare.at(-1)[1].network, testnet);
+    override = { network: "bitcoin" };
+    await assert.rejects(() => adapter.prepare({ ...mainnetReq, network: testnet }), noLeak);
+    override = {};
+  }
+
+  throwErr = new Error(SECRET);
+  await assert.rejects(() => adapter.prepare(mainnetReq), noLeak);
+  assert.equal(calls.freed, calls.prepare.length);
 });
 
 test("blinkReader canonicalizes uppercase domain and rejects receiverPin without invoice pre-call", async () => {

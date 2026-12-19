@@ -196,3 +196,73 @@ fn ark_delivers_the_uri_with_a_pinned_mutinynet_operator() {
         .unwrap();
     assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, other, NOW).is_err());
 }
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn ark_delivers_the_uri_with_a_pinned_mainnet_operator() {
+    // Public synthetic test vector only (never pay): Mutinynet fixture receiver with 'ark' HRP.
+    let address = "ark1qqcpq7yq3e8hhsx6ml3fud93m7827qggaurtzu3zwsr4a0qs0gf853a2905g6r4ca0xluklz2tc9mj6fx83jt0q9ym6ggt2excluwj3pjf7v5r";
+    let test_hrp_addr = "tark1qqcpq7yq3e8hhsx6ml3fud93m7827qggaurtzu3zwsr4a0qs0gf853a2905g6r4ca0xluklz2tc9mj6fx83jt0q9ym6ggt2excluwj3p5m4mdt";
+    let operator = "03301078808e4f7bc0dadfe29e34b1df8eaf0108ef06b1722274075ebc107a127a";
+    let other = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    let resolution = trusted_dns_fixture(format!("bitcoin:?ark={address}"), NOW);
+    let arkd_info = |signer: &str, network: &str| {
+        let wire = json!({
+            "signerPubkey": signer, "network": network, "unilateralExitDelay": "2048",
+            "dust": "330", "vtxoMinAmount": "500", "vtxoMaxAmount": "30000",
+            "fees": {"intentFee": {"offchainInput": "0", "offchainOutput": "0",
+                "onchainInput": "0", "onchainOutput": "0"}, "txFeeRate": "0"}
+        });
+        ArkAspDiscovery::from_arkd_json(wire.to_string().as_bytes()).unwrap()
+    };
+    let discovery = arkd_info(operator, "bitcoin");
+    let mut request = HandoffRequest {
+        alias: "alice@example.com".into(),
+        amount_sats: 21_000,
+        network: ArkNetwork::Bitcoin,
+        rail: HandoffRail::Ark,
+    };
+    let pin = operator.parse().unwrap();
+    let output = prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW).unwrap();
+    assert_eq!(
+        serde_json::to_value(output).unwrap(),
+        dns_output(
+            "ark",
+            "bitcoin",
+            21_000,
+            &format!("bitcoin:?ark={address}&amount=0.00021000"),
+            NOW + 300
+        )
+    );
+    // Wrong amount (below min, above max, and mismatched URI amount).
+    request.amount_sats = 499;
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW).is_err());
+    request.amount_sats = 30_001;
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW).is_err());
+    request.amount_sats = 21_000;
+    let wrong_uri_amt =
+        trusted_dns_fixture(format!("bitcoin:?ark={address}&amount=0.00020000"), NOW);
+    assert!(prepare_ark_dns_handoff_at(&request, &wrong_uri_amt, &discovery, pin, NOW).is_err());
+    // Wrong requested network.
+    request.network = ArkNetwork::Mutinynet;
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW).is_err());
+    request.network = ArkNetwork::Signet;
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW).is_err());
+    request.network = ArkNetwork::Bitcoin;
+    // Wrong ASP network and wrong ASP signer.
+    let wrong_net = arkd_info(operator, "mutinynet");
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &wrong_net, pin, NOW).is_err());
+    let wrong_asp = arkd_info(other, "bitcoin");
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &wrong_asp, pin, NOW).is_err());
+    // Test-network HRP rejected for mainnet.
+    let test_hrp = trusted_dns_fixture(format!("bitcoin:?ark={test_hrp_addr}"), NOW);
+    assert!(prepare_ark_dns_handoff_at(&request, &test_hrp, &discovery, pin, NOW).is_err());
+    // Wrong operator pin.
+    let other_pin = other.parse().unwrap();
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, other_pin, NOW).is_err());
+    // Expired and unauthenticated DNS records rejected.
+    assert!(prepare_ark_dns_handoff_at(&request, &resolution, &discovery, pin, NOW + 300).is_err());
+    let mut unsigned = trusted_dns_fixture(format!("bitcoin:?ark={address}"), NOW);
+    unsigned.dnssec_validated = false;
+    assert!(prepare_ark_dns_handoff_at(&request, &unsigned, &discovery, pin, NOW).is_err());
+}

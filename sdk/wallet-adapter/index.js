@@ -34,7 +34,7 @@ const ARKADE_LNURL_INPUT_KEYS = new Set(["url", "metadata", "amountSats"]);
 
 const ONCHAIN_DNS_NETS = new Set(["mainnet", "testnet", "testnet4", "signet", "regtest"]);
 const PROFILE_NETS = new Set(["mainnet", "testnet", "signet", "regtest"]);
-const ARK_NETS = new Set(["testnet", "signet", "regtest", "mutinynet"]);
+const ARK_NETS = new Set(["mainnet", "testnet", "signet", "regtest", "mutinynet"]);
 
 const RAIL_KEYS = {
   onchain: new Set(["alias", "amountSats", "network", "rail", "identityPin"]),
@@ -277,7 +277,7 @@ export function createWalletAdapter(sdk) {
         if (!ARK_NETS.has(network) || !isCompressedPin(operatorPin) || !isHttpsOrigin(aspOrigin)) {
           fail(rail, "input");
         }
-        net = network;
+        net = network === "mainnet" ? "bitcoin" : network;
       }
     } catch {
       fail(rail ?? "prepare", "input");

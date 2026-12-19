@@ -79,7 +79,7 @@ const EXTENDED_HANDOFF_TYPES: &str = r#"
 export interface ArkHandoffRequest {
     alias: string;
     amount_sats: number;
-    network: "testnet" | "signet" | "regtest" | "mutinynet";
+    network: "bitcoin" | "testnet" | "signet" | "regtest" | "mutinynet";
     rail: "ark";
 }
 export interface ArkHandoff extends ArkHandoffRequest {

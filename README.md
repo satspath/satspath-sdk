@@ -2,7 +2,7 @@
 
 Standalone Rust, WebAssembly (`@satspath/wasm`), and Node.js SDKs extracted from [`satspath/satspath`](https://github.com/satspath/satspath) commit [`2141ec422bf96f0c8193c5b209885c6ef015d819`](https://github.com/satspath/satspath/commit/2141ec422bf96f0c8193c5b209885c6ef015d819).
 
-Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `satspath-pqc`) remain in `satspath/satspath` and are consumed here as immutable Git dependencies pinned to that exact commit—no core code is duplicated and no sibling checkout is required.
+Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `satspath-pqc`) remain in `satspath/satspath` and are consumed here as immutable Git dependencies pinned to commit `a71eda77987cb5c3047a0090d8034c6391c6972e`. No core code is duplicated and no sibling checkout is required.
 
 > **Non-custodial boundary:** SatsPath SDKs resolve, verify, inspect, and prepare unsigned payment handoffs. Host wallets retain spending keys, user confirmation, signing, and broadcast.
 

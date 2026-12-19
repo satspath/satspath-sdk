@@ -1711,7 +1711,7 @@ dependencies = [
 [[package]]
 name = "satspath-core"
 version = "0.1.0"
-source = "git+https://github.com/satspath/satspath.git?rev=2141ec422bf96f0c8193c5b209885c6ef015d819#2141ec422bf96f0c8193c5b209885c6ef015d819"
+source = "git+https://github.com/satspath/satspath.git?rev=a71eda77987cb5c3047a0090d8034c6391c6972e#a71eda77987cb5c3047a0090d8034c6391c6972e"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1747,7 +1747,7 @@ dependencies = [
 [[package]]
 name = "satspath-handoff"
 version = "0.1.0"
-source = "git+https://github.com/satspath/satspath.git?rev=2141ec422bf96f0c8193c5b209885c6ef015d819#2141ec422bf96f0c8193c5b209885c6ef015d819"
+source = "git+https://github.com/satspath/satspath.git?rev=a71eda77987cb5c3047a0090d8034c6391c6972e#a71eda77987cb5c3047a0090d8034c6391c6972e"
 dependencies = [
  "bech32 0.9.1",
  "bitcoin",
@@ -1760,7 +1760,7 @@ dependencies = [
 [[package]]
 name = "satspath-pqc"
 version = "0.1.0"
-source = "git+https://github.com/satspath/satspath.git?rev=2141ec422bf96f0c8193c5b209885c6ef015d819#2141ec422bf96f0c8193c5b209885c6ef015d819"
+source = "git+https://github.com/satspath/satspath.git?rev=a71eda77987cb5c3047a0090d8034c6391c6972e#a71eda77987cb5c3047a0090d8034c6391c6972e"
 dependencies = [
  "chacha20poly1305",
  "getrandom 0.2.17",
@@ -1779,7 +1779,7 @@ dependencies = [
 [[package]]
 name = "satspath-router"
 version = "0.1.0"
-source = "git+https://github.com/satspath/satspath.git?rev=2141ec422bf96f0c8193c5b209885c6ef015d819#2141ec422bf96f0c8193c5b209885c6ef015d819"
+source = "git+https://github.com/satspath/satspath.git?rev=a71eda77987cb5c3047a0090d8034c6391c6972e#a71eda77987cb5c3047a0090d8034c6391c6972e"
 dependencies = [
  "anyhow",
  "async-trait",

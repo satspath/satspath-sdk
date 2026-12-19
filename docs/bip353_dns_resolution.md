@@ -191,7 +191,7 @@ A resolved record is parsed as BIP-321 payment instructions. Supported:
 - unknown non-`req-*` parameters are ignored safely
 - unknown `req-*` parameters make the URI **invalid**
 
-### Prepare a test-network Ark handoff
+### Prepare a pinned Ark DNSSEC handoff
 
 Publish a DNSSEC-signed `bitcoin:?ark=<address>` instruction for the recipient.
 Obtain the HTTPS origin and compressed operator public key from the ASP
@@ -205,7 +205,12 @@ satspath dns ark-handoff ₿alice@example.com --amount-sats 2500 --network signe
 The command verifies DNSSEC, the operator key in the address and the ASP's
 reported network and dust limit. A published amount must match the requested
 amount. The emitted BIP-321 URI carries the address and exact amount for a
-wallet to confirm. This command supports test-network handoffs.
+wallet to confirm. Test-network handoffs remain supported (including
+Mutinynet). With `ArkNetwork::Bitcoin` support in core and the updated
+WASM/adapter bindings, the explicit verified Ark DNSSEC handoff also supports
+Bitcoin mainnet (`"bitcoin"` in core/WASM, mapped from `"mainnet"` in the
+wallet adapter) with full DNSSEC and pinned ASP verification. Existing preview
+and inspection APIs remain nonpayable.
 
 Run the **Daemon End-to-End Suite** manually in GitHub Actions with
 `run_public_handoffs` enabled to test the public Arkade ASP on Mutinynet with

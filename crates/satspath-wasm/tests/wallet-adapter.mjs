@@ -91,3 +91,53 @@ const request = {
 const handoff = await local.prepare(request);
 assert.equal(handoff.payment_uri, 'bitcoin:' + fixture.profile.methods[0].address + '?amount=0.00000001');
 await assert.rejects(() => local.prepare({ ...request, network: 'mainnet' }));
+
+// Verify packaged Ark adapter maps mainnet -> bitcoin, preserves mutinynet, and rejects mismatches.
+const ARK_MAINNET_ADDR = 'ark1qqcpq7yq3e8hhsx6ml3fud93m7827qggaurtzu3zwsr4a0qs0gf853a2905g6r4ca0xluklz2tc9mj6fx83jt0q9ym6ggt2excluwj3pjf7v5r';
+const ARK_MAINNET_OP = '03301078808e4f7bc0dadfe29e34b1df8eaf0108ef06b1722274075ebc107a127a';
+const seenArk = [];
+let arkNetworkOverride = null;
+class StubBip353Resolver {
+  free() {}
+  async prepare_ark_handoff_async(body, origin, pin) {
+    seenArk.push({ body, origin, pin });
+    return {
+      ...body,
+      network: arkNetworkOverride ?? body.network,
+      payment_uri: `bitcoin:?ark=${ARK_MAINNET_ADDR}&amount=0.00021000`,
+      proof: {
+        source: 'dnssec',
+        dns_name: 'alice.user._bitcoin-payment.example.com',
+        expires_at: Math.floor(Date.now() / 1000) + 300,
+      },
+    };
+  }
+}
+const arkAdapter = createWalletAdapter({ ...sdk, Bip353Resolver: StubBip353Resolver });
+const arkReq = {
+  alias: 'alice@example.com',
+  network: 'mainnet',
+  amountSats: 21_000,
+  rail: 'ark',
+  operatorPin: ARK_MAINNET_OP,
+  aspOrigin: 'https://asp.example.com',
+};
+const arkHandoff = await arkAdapter.prepare(arkReq);
+assert.equal(seenArk.length, 1);
+assert.equal(seenArk[0].body.network, 'bitcoin');
+assert.equal(seenArk[0].origin, 'https://asp.example.com');
+assert.equal(seenArk[0].pin, ARK_MAINNET_OP);
+assert.equal(arkHandoff.network, 'bitcoin');
+assert.equal(arkHandoff.payment_uri, `bitcoin:?ark=${ARK_MAINNET_ADDR}&amount=0.00021000`);
+await assert.rejects(() => arkAdapter.prepare({ ...arkReq, network: 'bitcoin' }));
+arkNetworkOverride = 'mutinynet';
+await assert.rejects(() => arkAdapter.prepare(arkReq));
+arkNetworkOverride = 'mainnet';
+await assert.rejects(() => arkAdapter.prepare(arkReq));
+arkNetworkOverride = null;
+const mutinyHandoff = await arkAdapter.prepare({ ...arkReq, network: 'mutinynet' });
+assert.equal(mutinyHandoff.network, 'mutinynet');
+assert.equal(seenArk[3].body.network, 'mutinynet');
+arkNetworkOverride = 'bitcoin';
+await assert.rejects(() => arkAdapter.prepare({ ...arkReq, network: 'mutinynet' }));
+assert.equal(seenArk.length, 5);

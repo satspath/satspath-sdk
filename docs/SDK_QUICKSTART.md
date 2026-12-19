@@ -106,8 +106,11 @@ Use `adapter.prepare` separately for a verified handoff. On-chain accepts
 DNSSEC or a signed profile with an independent identity pin. Lightning needs
 an ownership proof, independent identity and receiver pins and explicit
 `requestInvoice: true`. This operation can request an invoice. The Ark
-handoff is limited to test networks. In all cases the wallet owns the
-confirmation UI, revalidation, signing and broadcast.
+DNSSEC handoff supports Bitcoin mainnet (adapter input `network: "mainnet"`,
+mapped to WASM/result `network: "bitcoin"`) and test networks including
+Mutinynet, with an independently pinned ASP operator and full DNSSEC
+verification. In all cases the wallet owns the confirmation UI, revalidation,
+signing and broadcast.
 
 `sdk/wallet-adapter` (`@satspath/wasm/wallet`) also exports two pure, read-only
 preview helpers (no network I/O, never payable):
@@ -210,17 +213,21 @@ methods and their expirations before presenting a choice.
 
 The host app supplies the wallet integration. It checks the destination,
 network, amount, liquidity and fees, and owns confirmation and signing.
-The native preflight does not add mainnet Ark support to browser WASM.
+The existing native preflight may return other payable rails. Mainnet remote
+preview through `POST /v1/quote/remote` remains nonpayable. Mainnet Ark DNSSEC
+handoffs are separate and use `resolve_ark_dns_handoff` on native Rust or
+`prepare_ark_handoff_async` and `adapter.prepare` in the browser with full
+DNSSEC and pinned ASP verification.
 
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`2141ec422bf96f0c8193c5b209885c6ef015d819`:
+`a71eda77987cb5c3047a0090d8034c6391c6972e`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
@@ -493,17 +500,25 @@ export async function prepareLightning(
 
 For native Ark, use `HandoffRequest<ArkNetwork>` with `HandoffRail::Ark` and
 call `satspath_sdk::sdk_handoff::resolve_ark_dns_handoff` with the ASP origin
-and its independent operator pin. The result preserves the exact Ark network,
-including Mutinynet, and the verifier checks the DNS proof and ASP VTXO limits.
+and its independent operator pin. The result preserves the exact Ark network
+(`bitcoin` for mainnet and test networks including Mutinynet), and the
+verifier checks the full DNSSEC proof, `ark`/`tark` HRP match, and pinned ASP
+network and VTXO limits.
 
 For a DNSSEC BOLT12 offer in native Rust, use `HandoffRail::Bolt12` with
 `resolve_bolt12_dns_handoff`. The configured HTTPS gateway returns the invoice.
 The SDK returns it in the same handoff shape and limits its validity to the
 earliest DNS, offer or invoice expiry.
 
-The `@satspath/wasm/signed-profile` browser build exposes the same test-network deliveries through
-`Bip353Resolver.prepare_ark_handoff_async(request, aspBaseUrl, operatorPin)`
-and `Bip353Resolver.prepare_bolt12_handoff_async(request, gatewayBaseUrl)`.
+The `@satspath/wasm/signed-profile` browser build exposes Ark DNSSEC handoffs
+(Bitcoin mainnet as `network: "bitcoin"` and test networks including
+Mutinynet) through
+`Bip353Resolver.prepare_ark_handoff_async(request, aspBaseUrl, operatorPin)`,
+and test-network-only BOLT12 deliveries through
+`Bip353Resolver.prepare_bolt12_handoff_async(request, gatewayBaseUrl)`.
+Through `@satspath/wasm/wallet`, pass `network: "mainnet"` to
+`adapter.prepare`; it maps the request to WASM `"bitcoin"` and verifies the
+result returns `network: "bitcoin"`. Mismatched networks are rejected.
 The ASP and BOLT12 gateway must permit CORS for your application. Supply the
 ASP and operator key from the wallet's independent configuration. The Ark
 result carries the BIP-321 URI. The BOLT12 result carries the invoice itself.

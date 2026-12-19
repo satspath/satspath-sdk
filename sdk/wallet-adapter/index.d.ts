@@ -6,7 +6,7 @@ export type WalletReader<T> = () => MaybePromise<T>;
 export type InspectRail = "onchain" | "ark" | "lightning";
 export type OnchainDnsNetwork = "mainnet" | "testnet" | "testnet4" | "signet" | "regtest";
 export type ProfileNetwork = "mainnet" | "testnet" | "signet" | "regtest";
-export type ArkNetwork = "testnet" | "signet" | "regtest" | "mutinynet";
+export type ArkNetwork = "mainnet" | "testnet" | "signet" | "regtest" | "mutinynet";
 
 export interface ArkReceiverData {
   readonly address: string;

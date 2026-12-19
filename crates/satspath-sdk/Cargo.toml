@@ -8,8 +8,8 @@ description = "Native Rust SDK for validating SatsPath payment handoffs"
 readme = "README.md"
 
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819", version = "=0.1.0" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "2141ec422bf96f0c8193c5b209885c6ef015d819", version = "=0.1.0" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e", version = "=0.1.0" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e", version = "=0.1.0" }
 
 [dev-dependencies]
 tokio = { workspace = true }
