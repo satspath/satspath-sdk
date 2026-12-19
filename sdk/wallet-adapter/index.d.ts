@@ -216,3 +216,14 @@ export function previewArkadeFee(
   source: "arkade-sdk-estimate";
   canPay: false;
 }>>;
+
+/** Read-only NIP-05 or pinned Nostr discovery. Not a payment authorization. */
+export declare function resolveNostrAlias(input: {
+  alias: string;
+  identityPin?: string;
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+  readEvents: (filter: { authors: string[]; kinds: number[]; "#d": string[]; limit: number }) => Promise<readonly unknown[]>;
+  verifyEvent: (event: {id: string; pubkey: string; sig: string; created_at: number; kind: number; tags: string[][]; content: string}) => MaybePromise<boolean>;
+  verifySignedProfile: (content: string) => MaybePromise<boolean>;
+}): Promise<Readonly<{ alias: string; pubkey: string; eventId: string; content: string; paymentAuthorized: false }>>;
