@@ -21,10 +21,8 @@ use web_sys::{
     Response,
 };
 
-const PROVIDERS: [&str; 2] = [
-    "https://cloudflare-dns.com/dns-query",
-    "https://dns.google/dns-query",
-];
+const GOOGLE_DOH_ENDPOINT: &str = "https://dns.google/dns-query";
+const PROVIDERS: [&str; 2] = ["https://cloudflare-dns.com/dns-query", GOOGLE_DOH_ENDPOINT];
 const DNS_WIRE_TYPE: &str = "application/dns-message";
 const MAX_PACKET_BYTES: usize = u16::MAX as usize;
 const MAX_PROOF_BYTES: usize = 256 * 1024;
@@ -125,6 +123,40 @@ impl Bip353Resolver {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self
+    }
+
+    #[cfg(feature = "signed-profile-handoff")]
+    /// Discover mainnet DNS evidence only. Preserve the returned proof name.
+    pub async fn discover_mainnet_async(
+        &self,
+        alias: &str,
+        amount_sats: f64,
+        rail: &str,
+    ) -> Result<String, JsValue> {
+        use satspath_core::hosted_alias::{discover_with, MainnetRecord};
+        let rail = match rail {
+            "ark" => MainnetRecord::Ark,
+            "lightning" => MainnetRecord::LightningProfile,
+            "onchain" => MainnetRecord::Onchain,
+            _ => return Err(bip353_error("UnsupportedRail", None)),
+        };
+        if !amount_sats.is_finite() || amount_sats.fract() != 0.0 || amount_sats < 1.0 {
+            return Err(bip353_error("InvalidRequest", None));
+        }
+        let record = discover_with(
+            alias,
+            amount_sats as u64,
+            rail,
+            |name| async move {
+                resolve(&name)
+                    .await
+                    .map_err(|code| satspath_core::SatsPathError::Bip353(format!("{code:?}")))
+            },
+            crate::handoff::current_time,
+        )
+        .await
+        .map_err(|_| bip353_error("DiscoveryFailed", None))?;
+        serde_json::to_string(&record).map_err(|error| error.to_string().into())
     }
 
     /// Return a JSON Bip353Resolution, or reject with an object containing an error code.
@@ -431,23 +463,41 @@ async fn fetch_packet(
     signal: &AbortSignal,
     query: &[u8],
 ) -> Result<Vec<u8>, Bip353Error> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+    use web_sys::{ReferrerPolicy, RequestCache};
+
     let headers = Headers::new().map_err(|_| Bip353Error::DnsUnavailable)?;
-    for header in ["accept", "content-type"] {
-        headers
-            .set(header, DNS_WIRE_TYPE)
-            .map_err(|_| Bip353Error::DnsUnavailable)?;
-    }
+    headers
+        .set("accept", DNS_WIRE_TYPE)
+        .map_err(|_| Bip353Error::DnsUnavailable)?;
+
     let options = RequestInit::new();
-    options.set_method("POST");
     options.set_mode(RequestMode::Cors);
     options.set_redirect(RequestRedirect::Error);
     options.set_credentials(RequestCredentials::Omit);
+    options.set_cache(RequestCache::NoStore);
+    options.set_referrer("");
+    options.set_referrer_policy(ReferrerPolicy::NoReferrer);
     options.set_signal(Some(signal));
+
+    // Google does not support the CORS preflight for a DNS wire-format POST.
+    let url = if endpoint == GOOGLE_DOH_ENDPOINT {
+        options.set_method("GET");
+        let encoded = URL_SAFE_NO_PAD.encode(query);
+        format!("{endpoint}?dns={encoded}")
+    } else {
+        headers
+            .set("content-type", DNS_WIRE_TYPE)
+            .map_err(|_| Bip353Error::DnsUnavailable)?;
+        options.set_method("POST");
+        let query = Uint8Array::from(query);
+        options.set_body_opt_u8_array(Some(&query));
+        endpoint.to_owned()
+    };
     options.set_headers_headers(&headers);
-    let query = Uint8Array::from(query);
-    options.set_body_opt_u8_array(Some(&query));
-    let request = Request::new_with_str_and_init(endpoint, &options)
-        .map_err(|_| Bip353Error::DnsUnavailable)?;
+
+    let request =
+        Request::new_with_str_and_init(&url, &options).map_err(|_| Bip353Error::DnsUnavailable)?;
     let response: Response = JsFuture::from(window.fetch_with_request(&request))
         .await
         .map_err(|_| Bip353Error::DnsUnavailable)?

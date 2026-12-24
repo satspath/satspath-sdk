@@ -42,7 +42,7 @@ the native-style HTTPS well-known path. For earlier browser publishers, an HTTP
 a signed profile with `chain.local_registry.add_profile(profileJson)` and quote
 it with `await chain.quote(alias, amountSats)`.
 
-Nostr relay discovery, persistent continuity, and transparency evidence are
+Persistent continuity, and transparency evidence are
 available through native SatsPath. Browser BIP-353 discovery is exposed
 separately through [`Bip353Resolver`](bip353_dns_resolution.md#browser-wasm).
 
@@ -51,7 +51,7 @@ separately through [`Bip353Resolver`](bip353_dns_resolution.md#browser-wasm).
 | Signed profile and crypto | Shared core validation | Shared core validation |
 | Local registry | In-memory state per resolver | On-disk registry and continuity policy |
 | HTTPS discovery | Browser fetch and CORS | Native HTTP with DNS-address checks |
-| Nostr | Available through native core | NIP-05 and relay resolver |
+| Nostr | Read-only NIP-05 or pinned author with host relay reader | NIP-05 and relay resolver |
 | BIP-353 | DoH with local RFC 9102 DNSSEC proof validation, separate discovery API | Hickory local DNSSEC in the resolver chain |
 | Payable quote | On-chain BIP-21 preview | Policy-gated multi-rail handoffs |
 | Approval and transparency | Host consumes and verifies separately | Native PaymentIntent and transparency validation |
@@ -226,12 +226,12 @@ DNSSEC and pinned ASP verification.
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`a71eda77987cb5c3047a0090d8034c6391c6972e`.
+`7c2a625bdc2b20eebe25c205d6d85f42128e5561`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
@@ -585,3 +585,25 @@ estimate requires no wallet, checks no balance and selects no VTXOs.
 Keep it separate from verified wallet quotes and route selection. Even when
 `withinCap` is true, `canPay` stays false. Both ownership proofs and a
 wallet-confirmed final cost are still required for the pilot.
+
+### Nostr alias validation in the browser
+
+Use `resolveNostrAlias` from `@satspath/wasm/wallet` with a trusted relay reader, NIP-01 signature checker such as `verifyEvent` from nostr-tools, and the initialized WASM `verify_signed_profile`. The caller controls the relay allowlist and timeout. Pass a previously pinned 32-byte hex author to skip HTTP, or supply a browser fetch implementation to resolve NIP-05. Do not use an unrestricted server-side fetch with untrusted names. The browser verifies the latest matching kind 30078, the SatsPath signature, signer, alias, revocation and expiry. It requires a finite expiry. The result is read-only. A relay may withhold newer events. Keep payment authorization and continuity checks separate.
+
+### Mainnet daemon alias discovery
+
+Native Rust exposes `satspath_sdk::hosted_alias::discover(alias, amount_sats, rail)`
+with `MainnetRecord::{Ark, LightningProfile, Onchain}`. Browser Rust uses
+`Bip353Resolver.discover_mainnet_async(alias, amountSats, rail)` with
+`ark`, `lightning` or `onchain` and returns JSON containing the actual DNS proof name.
+Use this for unpinned discovery. Keep the logical alias for profile lookup and receipts.
+Verify the profile commitment, receiver and invoice for Lightning or run the applicable
+direct handoff checks before payment. Discovery alone requests no invoice.
+
+The native `hosted_alias` module exposes `prepare_ark` and `prepare_onchain` for
+direct records. Both verify the companion name and preserve it in the proof.
+For a managed signed Lightning profile, call `request_invoice` with consent,
+send the serialized request to `INVOICE_ENDPOINT` using the daemon's same-origin
+transport, then consume the request with `finish` and the decoded response.
+Reject redirects, limit the response to 16 KiB and use a 10-second timeout.
+The SDK never submits a payment.

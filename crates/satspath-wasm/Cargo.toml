@@ -9,7 +9,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 default = ["bip353", "ark", "bolt12"]
-bip353 = ["dep:dnssec-prover"]
+bip353 = ["dep:dnssec-prover", "dep:base64"]
 signed-profile-handoff = ["bip353"]
 ark = []
 bolt12 = []
@@ -18,16 +18,18 @@ small_alloc = ["dep:wee_alloc"]
 
 [dependencies]
 bitcoin = { workspace = true }
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e", default-features = false, features = ["wasm"] }
-satspath-handoff = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561", default-features = false, features = ["wasm"] }
+satspath-handoff = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561" }
 dnssec-prover = { version = "0.6.10", optional = true }
 # WASM bindings
+base64 = { version = "0.22", optional = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
     "Request", "Response", "Window", "RequestInit", "RequestMode",
     "AbortSignal", "Headers", "ReadableStream", "ReadableStreamDefaultReader",
-    "ReadableStreamReadResult", "RequestCredentials", "RequestRedirect"
+    "ReadableStreamReadResult", "RequestCredentials", "RequestRedirect",
+    "RequestCache", "ReferrerPolicy"
 ] }
 console_error_panic_hook = { version = "0.1", optional = true }
 wee_alloc = { version = "0.4", optional = true }
@@ -45,7 +47,7 @@ js-sys = "0.3"
 url = { version = "2", default-features = false, features = ["serde"] }
 
 # Optional Post-Quantum Cryptography (feature-gated to keep default WASM bundle < 500KB)
-satspath-pqc = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e", optional = true }
+satspath-pqc = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561", optional = true }
 
 # Bech32 for address validation
 bech32 = "0.9"

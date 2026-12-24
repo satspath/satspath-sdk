@@ -636,3 +636,5 @@ export async function previewArkadeFee(sdk, preview, maxFeeSats) {
     canPay: false,
   });
 }
+
+export { resolveNostrAlias } from "./nostr.js";
