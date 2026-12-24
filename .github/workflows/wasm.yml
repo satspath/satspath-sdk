@@ -79,7 +79,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: satspath/satspath
-          ref: e43a20661cb2a122eeeecdf6bc7424eee836d753
+          ref: 6f209b4685cfd00d5718a62743e72b6651773a16
           path: upstream-satspath
           persist-credentials: false
       - run: cargo build --manifest-path upstream-satspath/Cargo.toml -p satspath-cli

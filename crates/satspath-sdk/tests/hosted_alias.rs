@@ -29,3 +29,45 @@ async fn mainnet_record_queries_follow_daemon_scope() {
         assert_eq!(queries, expected);
     }
 }
+
+#[tokio::test]
+async fn split_bitcoin_record_to_wallet_handoff() {
+    use satspath_sdk::{
+        hosted_alias::prepare_onchain, sdk_handoff::HandoffProof, Bip353Resolution,
+    };
+    let alias = "ana@daemon.satspath.com";
+    let address = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
+    let record = discover_with(
+        alias,
+        1000,
+        MainnetRecord::Onchain,
+        |name| {
+            std::future::ready(Ok(Bip353Resolution {
+                name: satspath_core::parse_bip353_name(&name).unwrap(),
+                bitcoin_uri: format!("bitcoin:{address}"),
+                dnssec_validated: true,
+                ttl_seconds: Some(90),
+                resolved_at: 100,
+                warnings: vec![],
+            }))
+        },
+        || 101,
+    )
+    .await
+    .unwrap();
+    let out = prepare_onchain(alias, 1000, &record, 101).unwrap();
+    assert_eq!(out.alias, format!("₿{alias}"));
+    assert_eq!(
+        out.payment_uri,
+        format!("bitcoin:{address}?amount=0.00001000")
+    );
+    assert_eq!(
+        out.proof,
+        HandoffProof::Dnssec {
+            dns_name: "ana.user._bitcoin-payment.btc.daemon.satspath.com".into(),
+            expires_at: 190
+        }
+    );
+    assert!(prepare_onchain("ana@satspath.com", 1000, &record, 101).is_err());
+    assert!(prepare_onchain(alias, 1000, &record, 190).is_err());
+}

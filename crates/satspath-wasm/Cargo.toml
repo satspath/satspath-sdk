@@ -18,8 +18,8 @@ small_alloc = ["dep:wee_alloc"]
 
 [dependencies]
 bitcoin = { workspace = true }
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753", default-features = false, features = ["wasm"] }
-satspath-handoff = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "6f209b4685cfd00d5718a62743e72b6651773a16", default-features = false, features = ["wasm"] }
+satspath-handoff = { git = "https://github.com/satspath/satspath.git", rev = "6f209b4685cfd00d5718a62743e72b6651773a16" }
 dnssec-prover = { version = "0.6.10", optional = true }
 # WASM bindings
 base64 = { version = "0.22", optional = true }
@@ -47,7 +47,7 @@ js-sys = "0.3"
 url = { version = "2", default-features = false, features = ["serde"] }
 
 # Optional Post-Quantum Cryptography (feature-gated to keep default WASM bundle < 500KB)
-satspath-pqc = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753", optional = true }
+satspath-pqc = { git = "https://github.com/satspath/satspath.git", rev = "6f209b4685cfd00d5718a62743e72b6651773a16", optional = true }
 
 # Bech32 for address validation
 bech32 = "0.9"

@@ -226,12 +226,12 @@ DNSSEC and pinned ASP verification.
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`e43a20661cb2a122eeeecdf6bc7424eee836d753`.
+`6f209b4685cfd00d5718a62743e72b6651773a16`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "6f209b4685cfd00d5718a62743e72b6651773a16" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "6f209b4685cfd00d5718a62743e72b6651773a16" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
@@ -599,3 +599,11 @@ with `MainnetRecord::{Ark, LightningProfile, Onchain}`. Browser Rust uses
 Use this for unpinned discovery. Keep the logical alias for profile lookup and receipts.
 Verify the profile commitment, receiver and invoice for Lightning or run the applicable
 direct handoff checks before payment. Discovery alone requests no invoice.
+
+The native `hosted_alias` module exposes `prepare_ark` and `prepare_onchain` for
+direct records. Both verify the companion name and preserve it in the proof.
+For a managed signed Lightning profile, call `request_invoice` with consent,
+send the serialized request to `INVOICE_ENDPOINT` using the daemon's same-origin
+transport, then consume the request with `finish` and the decoded response.
+Reject redirects, limit the response to 16 KiB and use a 10-second timeout.
+The SDK never submits a payment.
