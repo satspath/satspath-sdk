@@ -125,6 +125,39 @@ impl Bip353Resolver {
         Self
     }
 
+    /// Discover mainnet DNS evidence only. Preserve the returned proof name.
+    pub async fn discover_mainnet_async(
+        &self,
+        alias: &str,
+        amount_sats: f64,
+        rail: &str,
+    ) -> Result<String, JsValue> {
+        use satspath_core::hosted_alias::{discover_with, MainnetRecord};
+        let rail = match rail {
+            "ark" => MainnetRecord::Ark,
+            "lightning" => MainnetRecord::LightningProfile,
+            "onchain" => MainnetRecord::Onchain,
+            _ => return Err(bip353_error("UnsupportedRail", None)),
+        };
+        if !amount_sats.is_finite() || amount_sats.fract() != 0.0 || amount_sats < 1.0 {
+            return Err(bip353_error("InvalidRequest", None));
+        }
+        let record = discover_with(
+            alias,
+            amount_sats as u64,
+            rail,
+            |name| async move {
+                resolve(&name)
+                    .await
+                    .map_err(|code| satspath_core::SatsPathError::Bip353(format!("{code:?}")))
+            },
+            crate::handoff::current_time,
+        )
+        .await
+        .map_err(|_| bip353_error("DiscoveryFailed", None))?;
+        serde_json::to_string(&record).map_err(|error| error.to_string().into())
+    }
+
     /// Return a JSON Bip353Resolution, or reject with an object containing an error code.
     pub async fn resolve_alias_async(&self, alias: &str) -> Result<String, JsValue> {
         let resolution = resolve(alias)

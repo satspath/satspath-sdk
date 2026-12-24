@@ -226,12 +226,12 @@ DNSSEC and pinned ASP verification.
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`a71eda77987cb5c3047a0090d8034c6391c6972e`.
+`e43a20661cb2a122eeeecdf6bc7424eee836d753`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "a71eda77987cb5c3047a0090d8034c6391c6972e" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "e43a20661cb2a122eeeecdf6bc7424eee836d753" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
@@ -589,3 +589,13 @@ wallet-confirmed final cost are still required for the pilot.
 ### Nostr alias validation in the browser
 
 Use `resolveNostrAlias` from `@satspath/wasm/wallet` with a trusted relay reader, NIP-01 signature checker such as `verifyEvent` from nostr-tools, and the initialized WASM `verify_signed_profile`. The caller controls the relay allowlist and timeout. Pass a previously pinned 32-byte hex author to skip HTTP, or supply a browser fetch implementation to resolve NIP-05. Do not use an unrestricted server-side fetch with untrusted names. The browser verifies the latest matching kind 30078, the SatsPath signature, signer, alias, revocation and expiry. It requires a finite expiry. The result is read-only. A relay may withhold newer events. Keep payment authorization and continuity checks separate.
+
+### Mainnet daemon alias discovery
+
+Native Rust exposes `satspath_sdk::hosted_alias::discover(alias, amount_sats, rail)`
+with `MainnetRecord::{Ark, LightningProfile, Onchain}`. Browser Rust uses
+`Bip353Resolver.discover_mainnet_async(alias, amountSats, rail)` with
+`ark`, `lightning` or `onchain` and returns JSON containing the actual DNS proof name.
+Use this for unpinned discovery. Keep the logical alias for profile lookup and receipts.
+Verify the profile commitment, receiver and invoice for Lightning or run the applicable
+direct handoff checks before payment. Discovery alone requests no invoice.
