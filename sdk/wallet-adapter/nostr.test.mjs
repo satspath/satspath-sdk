@@ -21,3 +21,24 @@ test('bad signature, wrong alias, expiry, wrong author and a later revocation fa
       readEvents:async()=>[event(),{...event(update),id:'1'.repeat(64),created_at:now+1}]
     }))])await assert.rejects(resolveNostrAlias({...input,...change}))
 })
+test('rejects events expiring during profile verification',async(t)=>{
+  const e=event()
+  e.tags.push(['expiration',String(now+10)])
+  t.mock.method(Date,'now',()=>now*1000)
+  let checked=false
+  await assert.rejects(resolveNostrAlias({...input,readEvents:async()=>[e],verifySignedProfile:async()=>{
+    checked=true
+    Date.now.mock.mockImplementation(()=>(now+10)*1000)
+    return true
+  }}))
+  assert.equal(checked,true)
+})
+test('rejected NIP-05 responses release the stream',async()=>{
+  for(const [status,type] of [[200,'text/plain'],[403,'application/json']]){
+    let cancelled=false
+    const body=new ReadableStream({cancel(){cancelled=true}})
+    const fetchImpl=async()=>new Response(body,{status,headers:{'content-type':type}})
+    await assert.rejects(resolveNostrAlias({...input,identityPin:undefined,fetchImpl}))
+    assert.equal(cancelled,true)
+  }
+})

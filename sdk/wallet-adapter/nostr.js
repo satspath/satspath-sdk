@@ -64,26 +64,20 @@ export async function resolveNostrAlias({
         credentials: "omit",
         headers: { accept: "application/json" },
       });
-      if (
-        !res ||
-        res.ok !== true ||
-        res.status !== 200 ||
-        res.redirected === true
-      )
-        fail();
-      if (typeof res.url === "string" && res.url !== "" && res.url !== url)
-        fail();
-      const ct =
-        typeof res.headers?.get === "function"
-          ? res.headers.get("content-type")
-          : undefined;
-
-      const reader = res.body?.getReader();
-      if (!reader || !/^application\/json(?:;|$)/i.test(ct)) fail();
+      const reader = res?.body?.getReader();
+      if (!reader) fail();
       let raw = "",
         size = 0;
-      const decoder = new TextDecoder("utf-8", { fatal: true });
       try {
+        if (
+          res.ok !== true ||
+          res.status !== 200 ||
+          res.redirected === true ||
+          (typeof res.url === "string" && res.url !== "" && res.url !== url) ||
+          !/^application\/json(?:;|$)/i.test(res.headers?.get?.("content-type"))
+        )
+          fail();
+        const decoder = new TextDecoder("utf-8", { fatal: true });
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
@@ -195,6 +189,8 @@ export async function resolveNostrAlias({
     }
     if ((await verifySignedProfile(winner.content)) !== true || signal?.aborted)
       fail();
+    const verifiedAt = Math.max(checkedAt, Math.floor(Date.now() / 1000));
+    if (expTags.length && Number(expTags[0][1]) <= verifiedAt) fail();
     const envelope = JSON.parse(winner.content),
       p = envelope?.profile;
     if (
@@ -208,8 +204,7 @@ export async function resolveNostrAlias({
       !isPosInt(p.updated_at) ||
       p.updated_at > winner.created_at + maxSkew ||
       !isPosInt(p.expires_at) ||
-      p.expires_at <=
-        Math.max(p.updated_at, checkedAt, Math.floor(Date.now() / 1000)) ||
+      p.expires_at <= Math.max(p.updated_at, verifiedAt) ||
       !Array.isArray(p.methods) ||
       !p.methods.length
     )
