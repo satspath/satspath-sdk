@@ -125,6 +125,7 @@ impl Bip353Resolver {
         Self
     }
 
+    #[cfg(feature = "signed-profile-handoff")]
     /// Discover mainnet DNS evidence only. Preserve the returned proof name.
     pub async fn discover_mainnet_async(
         &self,
