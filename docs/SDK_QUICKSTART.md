@@ -226,12 +226,12 @@ DNSSEC and pinned ASP verification.
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`bce43884a58e7212103317befbef12c41bf18820`.
+`fd682dab67507beb42ffcc87aed3bceaf01ce72c`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "bce43884a58e7212103317befbef12c41bf18820" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "bce43884a58e7212103317befbef12c41bf18820" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "fd682dab67507beb42ffcc87aed3bceaf01ce72c" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "fd682dab67507beb42ffcc87aed3bceaf01ce72c" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
