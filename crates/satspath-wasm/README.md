@@ -19,6 +19,16 @@ and Lightning Address handoffs. Its static-WASM counterpart is
 `@satspath/wasm/signed-profile/bundler`. All exports include TypeScript declarations.
 Post-quantum cryptography is available in a separate opt-in source build.
 
+## Browser DNS lookups
+
+The BIP-353 resolver requires matching instructions and locally validated DNSSEC
+proofs from Cloudflare and Google. It sends binary DNS messages by POST to
+Cloudflare. Google does not support the browser preflight for this POST, so its
+request uses RFC 8484 GET. The URL contains the encoded DNS question and may
+appear in provider logs. The question includes the public alias and never the
+payment amount. Both requests omit credentials and referrers, disable browser
+caching and reject redirects. CORS still exposes the app origin to both providers.
+
 ## Wallet adapter
 
 Use the complete package for the typed adapter. Supply your own read-only

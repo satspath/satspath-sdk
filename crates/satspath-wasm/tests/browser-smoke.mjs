@@ -54,6 +54,7 @@ const html = `<!doctype html><meta charset="utf-8"><script type="module">
     keys.free();
 
     const dnsRequests = [];
+    const dnsOrigins = new Set();
     let externalLookups = 0;
     let remote = signed;
     let previousSuffix = false;
@@ -62,11 +63,54 @@ const html = `<!doctype html><meta charset="utf-8"><script type="module">
       const url = new URL(input instanceof Request ? input.url : input, location.href);
       if (url.origin === location.origin) return fetchLocal(input, options);
       if (["https://cloudflare-dns.com", "https://dns.google"].includes(url.origin)) {
-        check(input instanceof Request && input.method === "POST" && url.pathname === "/dns-query" &&
-          url.search === "" && input.headers.get("content-type") === "application/dns-message",
-          "DoH must send a DNS message over HTTPS without query-string metadata");
-        check(input.redirect === "error" && input.credentials === "omit", "DoH fetch policy changed");
-        dnsRequests.push(Array.from(new Uint8Array(await input.arrayBuffer()).slice(2)));
+        const isGoogle = url.origin === "https://dns.google";
+        const headerNames = Array.from(input.headers.keys()).sort().join(",");
+        check(
+          input instanceof Request &&
+            url.pathname === "/dns-query" &&
+            url.hash === "" &&
+            input.mode === "cors" &&
+            input.redirect === "error" &&
+            input.credentials === "omit" &&
+            input.cache === "no-store" &&
+            input.referrerPolicy === "no-referrer" &&
+            input.referrer === "" &&
+            input.headers.get("accept") === "application/dns-message",
+          "DoH fetch policy or metadata changed",
+        );
+        let wireBytes;
+        if (isGoogle) {
+          const match = /^\\?dns=([A-Za-z0-9_-]+)$/.exec(url.search);
+          check(
+            input.method === "GET" &&
+              input.body === null &&
+              headerNames === "accept" &&
+              match !== null &&
+              match[1].length % 4 !== 1,
+            "Google DoH must send an RFC 8484 GET with only Accept and an unpadded base64url dns parameter",
+          );
+          const encoded = match[1];
+          const b64 = encoded.replace(/-/g, "+").replace(/_/g, "/") +
+            "=".repeat((4 - (encoded.length % 4)) % 4);
+          const binary = atob(b64);
+          check(
+            btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/, "") === encoded,
+            "Google DoH dns parameter must be canonical unpadded base64url",
+          );
+          wireBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+        } else {
+          check(
+            input.method === "POST" &&
+              url.search === "" &&
+              headerNames === "accept,content-type" &&
+              input.headers.get("content-type") === "application/dns-message",
+            "Cloudflare DoH must POST a DNS message over HTTPS without query-string metadata",
+          );
+          wireBytes = new Uint8Array(await input.arrayBuffer());
+        }
+        check(wireBytes.length >= 2, "DoH query packet is too short");
+        dnsOrigins.add(url.origin);
+        dnsRequests.push(Array.from(wireBytes.slice(2)));
         return new Response(new Uint8Array(65_536), {
           headers: { "Content-Type": "application/dns-message" },
         });
@@ -101,12 +145,14 @@ const html = `<!doctype html><meta charset="utf-8"><script type="module">
     };
 
     for (const amount_sats of [1, 21_000]) {
+      dnsOrigins.clear();
       await new Bip353Resolver().prepare_handoff_async({
         alias, amount_sats, network: "bitcoin", rail: "onchain",
       }).then(
         () => { throw new Error("SDK accepted a response above the DNS packet limit"); },
         error => check(error?.code === "DnsUnavailable", "expected oversized DoH response rejection"),
       );
+      check(dnsOrigins.size === 2, "each DNS resolution must consult both providers");
     }
     check(dnsRequests.length === 4 && dnsRequests.every(packet =>
       JSON.stringify(packet) === JSON.stringify(dnsRequests[0])),
@@ -137,11 +183,12 @@ const html = `<!doctype html><meta charset="utf-8"><script type="module">
         error => check(error?.code === "InvalidRequest", "BOLT12 mainnet must fail before lookup"),
       );
       check(dnsRequests.length === 4, "rejected handoff attempted a DNS lookup");
+      dnsOrigins.clear();
       await typedDns.prepare_ark_handoff_async(arkBitcoinRequest, "https://asp.example.com", operatorPin).then(
         () => { throw new Error("browser accepted an oversized DoH response for mainnet Ark"); },
         error => check(error?.code === "DnsUnavailable", "public HTTPS bitcoin Ark request must reach stub DoH"),
       );
-      check(dnsRequests.length === 6, "public HTTPS bitcoin Ark request did not query both DoH providers");
+      check(dnsOrigins.size === 2 && dnsRequests.length === 6, "public HTTPS bitcoin Ark request did not query both DoH providers");
     }
 
     const chain = new ChainResolver();

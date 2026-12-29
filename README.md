@@ -2,7 +2,7 @@
 
 Standalone Rust, WebAssembly (`@satspath/wasm`), and Node.js SDKs extracted from [`satspath/satspath`](https://github.com/satspath/satspath) commit [`2141ec422bf96f0c8193c5b209885c6ef015d819`](https://github.com/satspath/satspath/commit/2141ec422bf96f0c8193c5b209885c6ef015d819).
 
-Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `satspath-pqc`) remain in `satspath/satspath` and are consumed here as immutable Git dependencies pinned to commit `a71eda77987cb5c3047a0090d8034c6391c6972e`. No core code is duplicated and no sibling checkout is required.
+Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `satspath-pqc`) remain in `satspath/satspath` and are consumed here as immutable Git dependencies pinned to commit `fd682dab67507beb42ffcc87aed3bceaf01ce72c`. No core code is duplicated and no sibling checkout is required.
 
 > **Non-custodial boundary:** SatsPath SDKs resolve, verify, inspect, and prepare unsigned payment handoffs. Host wallets retain spending keys, user confirmation, signing, and broadcast.
 
@@ -23,6 +23,27 @@ Core protocol crates (`satspath-core`, `satspath-router`, `satspath-handoff`, `s
 | [`docs/`](docs/SDK_QUICKSTART.md) | SDK quickstart and supporting protocol/handoff guides, plus [`docs/tests/sdk-quickstart.test.mjs`](docs/tests/sdk-quickstart.test.mjs) |
 
 Golden test vectors used by `satspath-wasm` tests live in [`crates/satspath-wasm/tests/fixtures`](crates/satspath-wasm/tests/fixtures/README.md).
+
+## Hosted wallet aliases
+
+For mainnet aliases at `satspath.com` and `daemon.satspath.com`, choose the record that corresponds to the published route. The original name may carry a unified URI, BOLT12 offer or profile commitment. Keep it for display and signed-profile checks.
+
+```js
+import { createWalletAdapter, checkHostedLightning } from "@satspath/wasm/wallet";
+
+const alias = "alice@daemon.satspath.com";
+const status = await checkHostedLightning(alias);
+const adapter = createWalletAdapter(initializedWasm);
+const handoff = await adapter.prepareHosted({
+  alias, rail: "onchain", network: "mainnet", amountSats: 1000,
+});
+```
+
+`prepareHosted` selects the split Bitcoin or Ark record. Ark still requires the operator pin and ASP origin. The returned alias identifies the DNSSEC subject. Use ordinary `prepare` for primary records and pinned profiles. Only select `hostedRecordAlias(alias, "legacyDaemonArk")` for a known unmigrated record. A failed proof must stop the lookup.
+
+`checkHostedLightning` reads LUD-16 limits in whole sats, returns null on an unavailable or invalid response and rejects invalid hosted names. It never requests an invoice. Treat any receiver identifier as unverified metadata.
+
+In native Rust use `satspath_sdk::hosted_alias::{resolve_record, HostedRecord}` with `HostedRecord::Onchain`, `Ark`, `Primary` or explicit `LegacyDaemonArk`. Use `lightning_endpoint` to construct the LUD-16 URL. DNS discovery alone does not authorize a payment.
 
 ## Install & build
 
