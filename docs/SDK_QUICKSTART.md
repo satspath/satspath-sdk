@@ -226,12 +226,12 @@ DNSSEC and pinned ASP verification.
 ### Lower-level Rust APIs
 
 Use immutable git dependencies pointing at `satspath/satspath` commit
-`7c2a625bdc2b20eebe25c205d6d85f42128e5561`.
+`bce43884a58e7212103317befbef12c41bf18820`.
 
 ```toml
 [dependencies]
-satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561" }
-satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "7c2a625bdc2b20eebe25c205d6d85f42128e5561" }
+satspath-core = { git = "https://github.com/satspath/satspath.git", rev = "bce43884a58e7212103317befbef12c41bf18820" }
+satspath-router = { git = "https://github.com/satspath/satspath.git", rev = "bce43884a58e7212103317befbef12c41bf18820" }
 ```
 
 Reference adapters are `BdkOnchainBridge`, `LdkLightningBridge`,
@@ -593,9 +593,11 @@ Use `resolveNostrAlias` from `@satspath/wasm/wallet` with a trusted relay reader
 ### Mainnet daemon alias discovery
 
 Native Rust exposes `satspath_sdk::hosted_alias::discover(alias, amount_sats, rail)`
-with `MainnetRecord::{Ark, LightningProfile, Onchain}`. Browser Rust uses
-`Bip353Resolver.discover_mainnet_async(alias, amountSats, rail)` with
-`ark`, `lightning` or `onchain` and returns JSON containing the actual DNS proof name.
+with `MainnetRecord::{Ark, LightningProfile, Onchain}`. For browser discovery, import
+`@satspath/wasm/signed-profile` or add `--features signed-profile-handoff`
+to the source build command above. The default build omits this API.
+Use `Bip353Resolver.discover_mainnet_async(alias, amountSats, rail)` with
+`ark`, `lightning` or `onchain`. It returns JSON containing the actual DNS proof name.
 Use this for unpinned discovery. Keep the logical alias for profile lookup and receipts.
 Verify the profile commitment, receiver and invoice for Lightning or run the applicable
 direct handoff checks before payment. Discovery alone requests no invoice.

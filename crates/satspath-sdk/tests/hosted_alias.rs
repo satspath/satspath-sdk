@@ -19,8 +19,8 @@ async fn mainnet_record_queries_follow_daemon_scope() {
             1000,
             rail,
             |name| {
-                queries.push(name);
-                std::future::ready(Err(satspath_sdk::SatsPathError::DnssecUnavailable))
+                queries.push(name.clone());
+                std::future::ready(Err(satspath_sdk::SatsPathError::AliasNotFound(name)))
             },
             || 100,
         )
@@ -70,4 +70,42 @@ async fn split_bitcoin_record_to_wallet_handoff() {
     );
     assert!(prepare_onchain("ana@satspath.com", 1000, &record, 101).is_err());
     assert!(prepare_onchain(alias, 1000, &record, 190).is_err());
+}
+
+#[tokio::test]
+async fn daemon_ark_and_profile_use_consolidated_zone_only_after_absence() {
+    use satspath_sdk::{hosted_alias::lightning_endpoint, SatsPathError};
+    let alias = "a@daemon.satspath.com";
+    assert_eq!(
+        lightning_endpoint(alias).unwrap(),
+        "https://daemon.satspath.com/.well-known/lnurlp/a"
+    );
+    for rail in [MainnetRecord::Ark, MainnetRecord::LightningProfile] {
+        let mut queries = Vec::new();
+        let result = discover_with(
+            alias,
+            1000,
+            rail,
+            |name| {
+                queries.push(name.clone());
+                std::future::ready(Err(SatsPathError::AliasNotFound(name)))
+            },
+            || 100,
+        )
+        .await;
+        assert!(result.is_err());
+        assert_eq!(queries, [alias, "a@daemon.ark.satspath.com"]);
+        let result = discover_with(
+            alias,
+            1000,
+            rail,
+            |name| {
+                assert_eq!(name, alias);
+                std::future::ready(Err(SatsPathError::DnssecUnavailable))
+            },
+            || 100,
+        )
+        .await;
+        assert!(matches!(result, Err(SatsPathError::DnssecUnavailable)));
+    }
 }

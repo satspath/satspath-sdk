@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createWalletAdapter,
+  hostedRecordAlias,
+  checkHostedLightning,
   arkadeReaders,
   blinkReader,
   chooseLowestFeePreview,
@@ -742,4 +744,81 @@ test("inspectArkadeLnurlMetadata rejects bad URLs, unsafe callbacks, bad bounds,
 
   // Extra input keys still throw
   assert.throws(() => inspectArkadeLnurlMetadata({ url: validUrl, metadata: validMeta, amountSats: 5, extra: SECRET }), noLeak);
+});
+
+test("hosted split records keep the exact DNSSEC subject through prepare", async () => {
+  for (const [input, rail, host] of [
+    ["₿Alice@Daemon.SatsPath.com", "ark", "daemon.ark.satspath.com"],
+    ["alice@satspath.com", "ark", "ark.satspath.com"],
+    ["alice@daemon.satspath.com", "onchain", "btc.daemon.satspath.com"],
+    ["alice@satspath.com", "onchain", "btc.satspath.com"],
+  ]) {
+    const alias = hostedRecordAlias(input, rail);
+    assert.equal(alias, "alice@" + host);
+    let subject = "alice.user._bitcoin-payment." + host;
+    const { sdk } = makeSdk({ onPrepare(_, body) {
+      return { ...body, payment_uri: "bitcoin:fixture",
+        proof: { source: "dnssec", dns_name: subject, expires_at: now() + 60 } };
+    } });
+    const adapter = createWalletAdapter(sdk);
+    const req = { alias, rail, amountSats: 500, network: "mainnet",
+      ...(rail === "ark" ? { operatorPin: OP_COMP, aspOrigin: "https://asp.example" } : {}) };
+    assert.equal((await adapter.prepare(req)).alias, alias);
+    const hosted = { ...req, alias: input };
+    assert.equal((await adapter.prepareHosted(hosted)).alias, alias);
+    await assert.rejects(adapter.prepareHosted({ ...hosted, network: "signet" }));
+    await assert.rejects(adapter.prepareHosted({ ...hosted, identityPin: ID_PIN }));
+    subject = "alice.user._bitcoin-payment.satspath.com";
+    await assert.rejects(adapter.prepareHosted(hosted), /verify/);
+    await assert.rejects(adapter.prepare(req), /verify/);
+  }
+});
+
+test("hosted exceptions, primary and migration records are explicit", () => {
+  const alias = "a@daemon.satspath.com";
+  assert.equal(hostedRecordAlias(alias, "primary"), alias);
+  assert.equal(hostedRecordAlias(alias, "legacyDaemonArk"), "a@ark.daemon.satspath.com");
+  for (const name of ["chello@daemon.satspath.com", "chello@satspath.com", "mutinynet-ark@satspath.com", "signet-onchain@satspath.com"]) {
+    assert.equal(hostedRecordAlias(name, "onchain"), name);
+    assert.equal(hostedRecordAlias(name, "ark"), name);
+    assert.throws(() => hostedRecordAlias(name, "legacyDaemonArk"));
+  }
+  for (const bad of ["a@satspath.com.evil", "-a@satspath.com", "a@@satspath.com", "a@btc.satspath.com"]) {
+    assert.throws(() => hostedRecordAlias(bad, "ark"));
+  }
+});
+
+test("LUD-16 reads only hosted metadata and rejects unusable limits or ambiguity", async t => {
+  const pay = { tag: "payRequest", callback: "https://lnurl.blink.sv/lnurlp/test",
+    minSendable: 1001, maxSendable: 3999,
+    metadata: JSON.stringify([["text/plain", "test"], ["text/identifier", "bob@blink.sv"]]) };
+  let body = pay;
+  const fetchMock = t.mock.method(globalThis, "fetch", async () => Response.json(body));
+  const alias = "₿Alice@Daemon.SatsPath.com";
+  await assert.rejects(checkHostedLightning("a@satspath.com.example"));
+  assert.deepEqual(await checkHostedLightning(alias), { minSats: 2, maxSats: 3, receiver: "bob@blink.sv" });
+  assert.equal(fetchMock.mock.callCount(), 1);
+  const [url, opts] = fetchMock.mock.calls[0].arguments;
+  assert.equal(url, "https://daemon.satspath.com/.well-known/lnurlp/alice");
+  assert.equal(opts.redirect, "error");
+  assert.equal(opts.credentials, "omit");
+  assert.equal(opts.cache, "no-store");
+  for (const patch of [{ status: "ERROR" }, { maxSendable: 1999 }, { callback: "http://example.com" },
+    { metadata: JSON.stringify([["text/plain", "test"], ["text/identifier", "a"], ["text/identifier", "b"]]) },
+    { extra: "x".repeat(16384) }]) {
+    body = { ...pay, ...patch };
+    assert.equal(await checkHostedLightning(alias), null);
+  }
+});
+
+test("hosted Lightning cancels invalid responses without waiting on stream cleanup", { timeout: 2000 }, async t => {
+  let cancelled = false;
+  t.mock.method(globalThis, "fetch", async () => new Response(new ReadableStream({
+    cancel() {
+      cancelled = true;
+      return new Promise(() => {});
+    }
+  }), { headers: { "content-type": "text/html" } }));
+  assert.equal(await checkHostedLightning("a@satspath.com"), null);
+  assert.equal(cancelled, true);
 });

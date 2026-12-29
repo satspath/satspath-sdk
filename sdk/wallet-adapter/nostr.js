@@ -87,7 +87,8 @@ export async function resolveNostrAlias({
         }
         raw += decoder.decode();
       } finally {
-        await reader.cancel().catch(() => {});
+        // Cancellation may wait for another consumer of a cloned response.
+        void reader.cancel().catch(() => {});
       }
       if (typeof raw !== "string" || raw.length === 0 || raw.length > maxBody)
         fail();

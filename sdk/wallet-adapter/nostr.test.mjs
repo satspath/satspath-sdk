@@ -42,3 +42,16 @@ test('rejected NIP-05 responses release the stream',async()=>{
     assert.equal(cancelled,true)
   }
 })
+
+test('a pending stream cancellation cannot block NIP-05 rejection', { timeout: 2000 }, async () => {
+  let cancelled = false
+  const body = new ReadableStream({
+    cancel() {
+      cancelled = true
+      return new Promise(() => {})
+    }
+  })
+  const fetchImpl = async () => new Response(body, { status: 403 })
+  await assert.rejects(resolveNostrAlias({ ...input, identityPin: undefined, fetchImpl }))
+  assert.equal(cancelled, true)
+})

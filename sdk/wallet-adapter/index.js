@@ -361,7 +361,21 @@ export function createWalletAdapter(sdk) {
     return handoff;
   }
 
-  return Object.freeze({ inspect, prepare });
+  async function prepareHosted(request) {
+    let req;
+    try {
+      if (!isObj(request) || request.identityPin !== undefined) fail("hosted", "input");
+      req = { ...request };
+    } catch {
+      fail("hosted", "input");
+    }
+    if (req.network !== "mainnet" || !["ark", "onchain"].includes(req.rail) ||
+        req.identityPin !== undefined) fail("hosted", "input");
+    req.alias = hostedRecordAlias(req.alias, req.rail);
+    return prepare(req);
+  }
+
+  return Object.freeze({ inspect, prepare, prepareHosted });
 }
 
 export function arkadeReaders(wallet, readOperatorInfo, operatorPin) {
@@ -635,6 +649,75 @@ export async function previewArkadeFee(sdk, preview, maxFeeSats) {
     source: "arkade-sdk-estimate",
     canPay: false,
   });
+}
+
+// Select a mainnet DNS subject before prepare() so the handoff stays bound
+// to the exact name covered by DNSSEC. Never retry after a failed proof.
+export function hostedRecordAlias(input, record) {
+  const alias = canonicalizeAlias(input);
+  if (!alias || !["primary", "onchain", "ark", "legacyDaemonArk"].includes(record)) {
+    fail("hosted", "input");
+  }
+  const match = /^([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)@((?:daemon\.)?satspath\.com)$/.exec(alias);
+  if (!match) fail("hosted", "input");
+  const [, user, domain] = match;
+  const single = user === "chello" ||
+    (domain === "satspath.com" && ["signet-onchain", "mutinynet-ark"].includes(user));
+  if (record === "legacyDaemonArk") {
+    if (single || domain !== "daemon.satspath.com") fail("hosted", "input");
+    return user + "@ark.daemon.satspath.com";
+  }
+  if (single || record === "primary") return alias;
+  if (record === "onchain") return user + "@btc." + domain;
+  return user + (domain === "daemon.satspath.com" ? "@daemon.ark.satspath.com" : "@ark.satspath.com");
+}
+
+// Read-only LUD-16 discovery. Do not forward the callback or fetch an invoice.
+export async function checkHostedLightning(input) {
+  const [user, host] = hostedRecordAlias(input, "primary").split("@");
+  try {
+    const url = `https://${host}/.well-known/lnurlp/${user}`;
+    const response = await fetch(url, {
+      credentials: "omit", redirect: "error", cache: "no-store",
+      referrerPolicy: "no-referrer", signal: AbortSignal.timeout(12000),
+    });
+    if (response.status !== 200 || response.redirected || (response.url && response.url !== url) ||
+        !/^application\/json(?:;|$)/i.test(response.headers.get("content-type"))) {
+      void response.body?.cancel().catch(() => {});
+      return null;
+    }
+    if (!response.body) return null;
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(16384);
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.length > bytes.length - size) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      bytes.set(value, size);
+      size += value.length;
+    }
+    const pay = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, size)));
+    if (pay?.tag !== "payRequest" || pay.status === "ERROR" ||
+        !Number.isSafeInteger(pay.minSendable) || !Number.isSafeInteger(pay.maxSendable) ||
+        pay.minSendable < 1 || typeof pay.metadata !== "string" || typeof pay.callback !== "string") return null;
+    const callback = new URL(pay.callback);
+    if (callback.protocol !== "https:" || callback.username || callback.password || callback.hash) return null;
+    const minSats = Math.ceil(pay.minSendable / 1000);
+    const maxSats = Math.floor(pay.maxSendable / 1000);
+    if (maxSats < minSats) return null;
+    const entries = JSON.parse(pay.metadata);
+    if (!Array.isArray(entries) || !entries.every(e => Array.isArray(e) && e.length === 2 &&
+        e.every(v => typeof v === "string")) || !entries.some(([k, v]) => k === "text/plain" && v)) return null;
+    const ids = entries.filter(([k]) => k === "text/identifier");
+    if (ids.length > 1) return null;
+    return { minSats, maxSats, receiver: ids[0]?.[1] };
+  } catch {
+    return null;
+  }
 }
 
 export { resolveNostrAlias } from "./nostr.js";

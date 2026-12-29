@@ -148,9 +148,12 @@ impl Bip353Resolver {
             amount_sats as u64,
             rail,
             |name| async move {
-                resolve(&name)
-                    .await
-                    .map_err(|code| satspath_core::SatsPathError::Bip353(format!("{code:?}")))
+                resolve(&name).await.map_err(|code| match code {
+                    Bip353Error::NoPaymentInstruction => {
+                        satspath_core::SatsPathError::AliasNotFound(name)
+                    }
+                    _ => satspath_core::SatsPathError::Bip353(format!("{code:?}")),
+                })
             },
             crate::handoff::current_time,
         )

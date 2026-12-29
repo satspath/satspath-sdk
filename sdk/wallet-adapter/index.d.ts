@@ -98,6 +98,8 @@ export type PrepareRequest = PrepareOnchainDnsRequest | PrepareOnchainProfileReq
 export type PrepareResult<R extends PrepareRequest> = R extends PrepareOnchainProfileRequest ? Wasm.ProfileHandoff : R extends PrepareOnchainDnsRequest ? Wasm.Bip353Handoff : R extends PrepareLightningRequest ? Wasm.LightningHandoff : R extends PrepareArkRequest ? Wasm.ArkHandoff : never;
 
 export interface WalletAdapter {
+  /** Split DNS only. The resulting alias and proof identify the selected record. */
+  prepareHosted<R extends (PrepareOnchainDnsRequest | PrepareArkRequest) & { network: "mainnet" }>(request: R): Promise<PrepareResult<R>>;
   inspect(options: InspectOptions): Promise<InspectResult>;
   prepare(request: PrepareOnchainProfileRequest): Promise<Wasm.ProfileHandoff>;
   prepare(request: PrepareOnchainDnsRequest): Promise<Wasm.Bip353Handoff>;
@@ -216,6 +218,14 @@ export function previewArkadeFee(
   source: "arkade-sdk-estimate";
   canPay: false;
 }>>;
+
+/** Select a hosted mainnet DNS subject for an unpinned on-chain or Ark request. */
+export function hostedRecordAlias(input: string, record: "primary" | "onchain" | "ark" | "legacyDaemonArk"): string;
+
+/** Read-only LUD-16 status. The receiver is unverified provider metadata. */
+export function checkHostedLightning(input: string): Promise<{
+  minSats: number; maxSats: number; receiver?: string;
+} | null>;
 
 /** Read-only NIP-05 or pinned Nostr discovery. Not a payment authorization. */
 export declare function resolveNostrAlias(input: {
